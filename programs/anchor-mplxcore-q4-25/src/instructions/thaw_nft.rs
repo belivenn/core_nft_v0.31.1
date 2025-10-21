@@ -1,11 +1,9 @@
 use anchor_lang::prelude::*;
 use mpl_core::{
-    instructions::UpdatePluginV1CpiBuilder,
-    types::{FreezeDelegate, Plugin},
-    ID as CORE_PROGRAM_ID,
+    accounts::BaseAssetV1, instructions::UpdatePluginV1CpiBuilder, types::{FreezeDelegate, Plugin, UpdateAuthority}
 };
 
-use crate::{error::MPLXCoreError, state::CollectionAuthority};
+use crate::{error::MPLXCoreError, state::{CollectionAuthority, MplCore}};
 
 #[derive(Accounts)]
 pub struct ThawNft<'info> {
@@ -13,23 +11,23 @@ pub struct ThawNft<'info> {
         constraint = authority.key() == collection_authority.creator @ MPLXCoreError::NotAuthorized
     )]
     pub authority: Signer<'info>,
-    #[account(mut, constraint = collection.owner == &CORE_PROGRAM_ID @ MPLXCoreError::InvalidCollection)]
-    /// CHECK: This will also be checked by core
-    pub asset: UncheckedAccount<'info>,
     #[account(
-        constraint = collection.owner == &CORE_PROGRAM_ID @ MPLXCoreError::InvalidCollection,
-        constraint = !collection.data_is_empty() @ MPLXCoreError::CollectionNotInitialized
+        mut,
+        constraint = asset.update_authority.eq(&UpdateAuthority::Collection(collection.key())) // Require that this token belongs to the correct collection
     )]
-    /// CHECK: This will also be checked by core
+    pub asset: Account<'info, BaseAssetV1>,
+    #[account(
+        mut,
+        seeds = [b"collection", collection_authority.key().as_ref()],
+        bump = collection_authority.collection_bump,
+    )]
     pub collection: UncheckedAccount<'info>,
     #[account(
         seeds = [b"collection_authority", collection.key().as_ref()],
         bump = collection_authority.bump,
     )]
     pub collection_authority: Account<'info, CollectionAuthority>,
-    #[account(address = CORE_PROGRAM_ID)]
-    /// CHECK: This will be checked by core
-    pub core_program: UncheckedAccount<'info>,
+    pub core_program: Program<'info, MplCore>,
     pub system_program: Program<'info, System>,
 }
 

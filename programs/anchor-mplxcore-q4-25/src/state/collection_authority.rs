@@ -10,4 +10,5 @@ pub struct CollectionAuthority {
     #[max_len(200)]
     pub nft_uri: String,
     pub bump: u8,
+    pub collection_bump: u8,
 }

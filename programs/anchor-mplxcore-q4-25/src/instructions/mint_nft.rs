@@ -1,11 +1,9 @@
 use anchor_lang::prelude::*;
 use mpl_core::{
-    instructions::CreateV2CpiBuilder,
-    types::{Attribute, Attributes, FreezeDelegate, Plugin, PluginAuthority, PluginAuthorityPair},
-    ID as CORE_PROGRAM_ID,
+    accounts::BaseCollectionV1, instructions::CreateV2CpiBuilder, types::{Attribute, Attributes, FreezeDelegate, Plugin, PluginAuthority, PluginAuthorityPair}
 };
 
-use crate::{error::MPLXCoreError, state::CollectionAuthority};
+use crate::{error::MPLXCoreError, state::{CollectionAuthority, MplCore}};
 
 #[derive(Accounts)]
 pub struct MintNft<'info> {
@@ -14,19 +12,17 @@ pub struct MintNft<'info> {
     #[account(mut, constraint = asset.data_is_empty() @ MPLXCoreError::AssetAlreadyInitialized)]
     pub asset: Signer<'info>,
     #[account(
-        constraint = collection.owner == &CORE_PROGRAM_ID @ MPLXCoreError::InvalidCollection,
-        constraint = !collection.data_is_empty() @ MPLXCoreError::CollectionNotInitialized
+        mut,
+        seeds = [b"collection", collection_authority.key().as_ref()],
+        bump = collection_authority.collection_bump,
     )]
-    /// CHECK: This will also be checked by core
-    pub collection: UncheckedAccount<'info>,
+    pub collection: Account<'info, BaseCollectionV1>,
     #[account(
         seeds = [b"collection_authority", collection.key().as_ref()],
         bump = collection_authority.bump,
     )]
     pub collection_authority: Account<'info, CollectionAuthority>,
-    #[account(address = CORE_PROGRAM_ID)]
-    /// CHECK: This will also be checked by core
-    pub core_program: UncheckedAccount<'info>,
+    pub core_program: Program<'info, MplCore>,
     pub system_program: Program<'info, System>,
 }
 
@@ -40,6 +36,7 @@ impl<'info> MintNft<'info> {
 
         let current_timestamp = Clock::get()?.unix_timestamp;
 
+        
         CreateV2CpiBuilder::new(&self.core_program.to_account_info())
             .asset(&self.asset.to_account_info())
             .collection(Some(&self.collection.to_account_info()))

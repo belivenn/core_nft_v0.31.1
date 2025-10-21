@@ -3,7 +3,7 @@ use mpl_core::{instructions::CreateCollectionV2CpiBuilder, ID as CORE_PROGRAM_ID
 
 use crate::{
     error::MPLXCoreError,
-    state::{CollectionAuthority, WhitelistedCreators},
+    state::{CollectionAuthority, MplCore, WhitelistedCreators},
 };
 
 #[derive(AnchorSerialize, AnchorDeserialize)]
@@ -18,8 +18,12 @@ pub struct CreateCollectionArgs {
 pub struct CreateCollection<'info> {
     #[account(mut)]
     pub creator: Signer<'info>,
-    #[account(mut, constraint = collection.data_is_empty() @ MPLXCoreError::CollectionAlreadyInitialized)]
-    pub collection: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [b"collection", collection_authority.key().as_ref()],
+        bump
+    )]
+    pub collection: UncheckedAccount<'info>,
     #[account(
         seeds = [b"whitelist"],
         bump = whitelisted_creators.bump,
@@ -34,9 +38,7 @@ pub struct CreateCollection<'info> {
         bump
     )]
     pub collection_authority: Account<'info, CollectionAuthority>,
-    #[account(address = CORE_PROGRAM_ID)]
-    /// CHECK: This will also be checked by core
-    pub core_program: UncheckedAccount<'info>,
+    pub core_program: Program<'info, MplCore>,
     pub system_program: Program<'info, System>,
 }
 
@@ -53,6 +55,7 @@ impl<'info> CreateCollection<'info> {
             collection: self.collection.key(),
             nft_name: args.nft_name,
             nft_uri: args.nft_uri,
+            collection_bump: bumps.collection,
         });
 
         let signer_seeds: &[&[&[u8]]] = &[&[
